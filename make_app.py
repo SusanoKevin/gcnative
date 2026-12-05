@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""gcnative: builds a native Mac app from a GameCube disc image, with ModernGekko-Template.
+"""gcnative: builds a native Mac app from a GameCube or Wii disc image, with ModernGekko-Template.
 
   python3 -I make_app.py "<path>/<Game>.iso" [--out <folder>] [--title "<name>"]
 
@@ -11,7 +11,7 @@ Bundle layout:
   Contents/MacOS/<Title>             ModernGekko's moderngekko-run (named after the game for the Dock)
   Contents/Frameworks/*.dylib        the Homebrew libraries the runner links, rewired to @rpath
   Contents/Resources/game            the extracted disc (APFS clone: no extra disk space)
-  Contents/Resources/Sys             Dolphin's data folder (fonts etc.)
+  Contents/Resources/Sys             Dolphin's data folder (fonts etc.), plus gamesettings/<ID>.ini in Sys/GameSettings
   Contents/Resources/g<ID>_recomp.dylib, launcher.json, GCPadNew.ini, AppIcon.icns
 Info.plist carries GCNGameID, GCNTitle, GCNRunner, GCNModule for the launcher.
 """
@@ -40,6 +40,8 @@ SDL_FRAMEWORKS = ("AppKit", "AudioToolbox", "AVFoundation", "Carbon", "CoreAudio
 MACOS_TARGET = "27.0"
 SYSTEM_PREFIXES = ("/System/", "/usr/lib/")
 GC_MAGIC, WII_MAGIC = 0xC2339F3D, 0x5D1C9EA3
+WBFS_DISC_HEADER = 0x200
+GAMESETTINGS = HERE / "gamesettings"   # per-game Dolphin INIs, bundled into Sys/GameSettings
 
 
 def fail(msg):
@@ -53,19 +55,22 @@ def run(*cmd, cwd=None):
 # --- Disc -----------------------------------------------------------------------------------------
 
 def read_disc_header(iso):
+    """Game ID, header name and whether it is a Wii disc. A .wbfs file keeps the disc header at 0x200."""
     with open(iso, "rb") as f:
+        offset = WBFS_DISC_HEADER if f.read(4) == b"WBFS" else 0
+        f.seek(offset)
         h = f.read(0x60)
     if len(h) < 0x60:
         fail(f"{iso.name} is too small to be a disc image")
-    if struct.unpack_from(">I", h, 0x18)[0] == WII_MAGIC:
-        fail(f"{iso.name} is a Wii disc; gcnative builds GameCube games only")
-    if struct.unpack_from(">I", h, 0x1C)[0] != GC_MAGIC:
-        fail(f"{iso.name} is not an uncompressed GameCube disc image (.iso/.gcm). Convert RVZ/CISO/NKit to ISO first")
+    is_wii = struct.unpack_from(">I", h, 0x18)[0] == WII_MAGIC
+    if not is_wii and struct.unpack_from(">I", h, 0x1C)[0] != GC_MAGIC:
+        fail(f"{iso.name} is not an uncompressed GameCube or Wii disc image (.iso/.gcm/.wbfs). "
+             "Convert RVZ/CISO/NKit to ISO first")
     game_id = h[0:6].decode("ascii", "replace")
     if not re.fullmatch(r"[A-Z0-9]{6}", game_id):
         fail(f"{iso.name} has an unreadable game ID {game_id!r}")
     name = h[0x20:0x60].split(b"\0")[0].decode("latin-1").strip()
-    return game_id, name
+    return game_id, name, is_wii
 
 
 def template_slug(iso):
@@ -79,6 +84,11 @@ def banner_title(bnr, game_id):
     if not bnr.exists():
         return None
     data = bnr.read_bytes()
+    if data[0x40:0x44] == b"IMET":
+        # Wii: names at 0x5C, 0x54 bytes per language (Japanese, English, ...), two UTF-16 lines each.
+        base = 0x5C + (0 if game_id[3] == "J" else 1) * 0x54
+        lines = (data[base + o:base + o + 0x2A].decode("utf-16-be", "replace").split("\0")[0] for o in (0, 0x2A))
+        return " ".join(" ".join(lines).split()) or None
     if data[:3] != b"BNR" or len(data) < 0x1820 + 0xC0:
         return None
     encoding = "shift_jis" if game_id[3] == "J" else "latin-1"
@@ -172,26 +182,101 @@ def bundle_libs(runner, frameworks):
     return sorted(copied.values())
 
 
-# --- Icon from the disc banner (opening.bnr: 96x32 RGB5A3 in 4x4 tiles at 0x20) -------------------
+# --- Icon from the disc banner ----------------------------------------------------------------------
+# GameCube: opening.bnr holds a 96x32 RGB5A3 image at 0x20. Wii: opening.bnr is an IMET header (0x600)
+# and a U8 archive; its meta/icon.bin (LZ77, U8) holds the Wii menu icon as TPL images.
 
-def banner_pixels(bnr):
-    data = bnr.read_bytes()[0x20:0x20 + 96 * 32 * 2]
-    px = [[(0, 0, 0, 0)] * 96 for _ in range(32)]
-    i = 0
-    for ty in range(0, 32, 4):
-        for tx in range(0, 96, 4):
+TPL_RGB565, TPL_RGB5A3 = 4, 5
+U8_MAGIC = b"\x55\xAA\x38\x2D"
+
+
+def decode_tiles(data, offset, width, height, fmt):
+    """A 16-bit GameCube/Wii texture (4x4 tiles) as rows of RGBA tuples."""
+    px = [[(0, 0, 0, 0)] * width for _ in range(height)]
+    i = offset
+    for ty in range(0, height, 4):
+        for tx in range(0, width, 4):
             for y in range(4):
                 for x in range(4):
                     v = struct.unpack_from(">H", data, i)[0]
                     i += 2
-                    if v & 0x8000:
-                        r, g, b = (((v >> s) & 31) * 255 // 31 for s in (10, 5, 0))
-                        a = 255
+                    if ty + y >= height or tx + x >= width:
+                        continue
+                    if fmt == TPL_RGB565:
+                        rgba = ((v >> 11) * 255 // 31, ((v >> 5) & 63) * 255 // 63, (v & 31) * 255 // 31, 255)
+                    elif v & 0x8000:
+                        rgba = (*(((v >> s) & 31) * 255 // 31 for s in (10, 5, 0)), 255)
                     else:
-                        a = ((v >> 12) & 7) * 255 // 7
-                        r, g, b = (((v >> s) & 15) * 17 for s in (8, 4, 0))
-                    px[ty + y][tx + x] = (r, g, b, a)
+                        rgba = (*(((v >> s) & 15) * 17 for s in (8, 4, 0)), ((v >> 12) & 7) * 255 // 7)
+                    px[ty + y][tx + x] = rgba
     return px
+
+
+def banner_pixels(bnr):
+    return decode_tiles(bnr.read_bytes(), 0x20, 96, 32, TPL_RGB5A3)
+
+
+def u8_files(data):
+    """The files of a U8 archive, by path."""
+    if data[:4] != U8_MAGIC:
+        return {}
+    root = struct.unpack_from(">I", data, 4)[0]
+    count = struct.unpack_from(">I", data, root + 8)[0]
+    names = root + count * 12
+    files, dirs = {}, [("", count)]
+    for i in range(1, count):
+        while i >= dirs[-1][1]:
+            dirs.pop()
+        kind_name, offset, size = struct.unpack_from(">III", data, root + i * 12)
+        name = data[names + (kind_name & 0xFFFFFF):].split(b"\0", 1)[0].decode("latin-1")
+        if kind_name >> 24:
+            dirs.append((f"{dirs[-1][0]}{name}/", size))
+        else:
+            files[dirs[-1][0] + name] = data[offset:offset + size]
+    return files
+
+
+def unlz77(data):
+    """Nintendo LZ77 (type 0x10), with or without the IMD5 and LZ77 headers; other data is returned as is."""
+    if data[:4] == b"IMD5":
+        data = data[0x20:]
+    if data[:4] == b"LZ77":
+        data = data[4:]
+    if data[:1] != b"\x10":
+        return data
+    size = int.from_bytes(data[1:4], "little")
+    out, p = bytearray(), 4
+    while len(out) < size:
+        flags = data[p]
+        p += 1
+        for bit in range(8):
+            if len(out) >= size:
+                break
+            if flags & (0x80 >> bit):
+                pair = (data[p] << 8) | data[p + 1]
+                p += 2
+                distance = (pair & 0xFFF) + 1
+                for _ in range((pair >> 12) + 3):
+                    out.append(out[-distance])
+            else:
+                out.append(data[p])
+                p += 1
+    return bytes(out)
+
+
+def wii_icon_pixels(bnr):
+    """The first 16-bit image of the Wii menu icon, or None."""
+    icon = u8_files(bnr.read_bytes()[0x600:]).get("meta/icon.bin")
+    if not icon:
+        return None
+    for name, tpl in sorted(u8_files(unlz77(icon)).items()):
+        if not name.endswith(".tpl"):
+            continue
+        header = struct.unpack_from(">I", tpl, struct.unpack_from(">I", tpl, 8)[0])[0]
+        height, width, fmt, offset = struct.unpack_from(">HHII", tpl, header)
+        if fmt in (TPL_RGB565, TPL_RGB5A3) and width >= 64:
+            return decode_tiles(tpl, offset, width, height, fmt)
+    return None
 
 
 def write_png(path, width, height, rows):
@@ -204,11 +289,13 @@ def write_png(path, width, height, rows):
                      + chunk(b"IDAT", zlib.compress(raw, 9)) + chunk(b"IEND", b""))
 
 
-def make_icon(bnr, icns):
-    """A 1024px dark rounded square with the banner scaled 10x (nearest neighbour) across its middle."""
-    size, scale, radius = 1024, 10, 200
-    banner = banner_pixels(bnr) if bnr.exists() else [[(0, 0, 0, 0)] * 96 for _ in range(32)]
-    bw, bh = 96 * scale, 32 * scale
+def make_icon(banner, icns):
+    """A 1024px dark rounded square with the banner image (rows of RGBA, or None) scaled up across its middle,
+    nearest neighbour, to at most 960px wide (10x for a GameCube banner)."""
+    size, radius = 1024, 200
+    banner = banner or [[(0, 0, 0, 0)] * 96 for _ in range(32)]
+    scale = 960 // len(banner[0])
+    bw, bh = len(banner[0]) * scale, len(banner) * scale
     ox, oy = (size - bw) // 2, (size - bh) // 2
     rows = []
     for y in range(size):
@@ -238,12 +325,23 @@ def make_icon(bnr, icns):
 
 # --- App ------------------------------------------------------------------------------------------
 
+def add_game_settings(game_id, game_settings_dir):
+    """Appends gamesettings/<ID>.ini to the bundled Dolphin game INI (Dolphin merges repeated sections)."""
+    ours = GAMESETTINGS / f"{game_id}.ini"
+    if not ours.exists():
+        return
+    target = game_settings_dir / ours.name
+    existing = target.read_text() if target.exists() else ""
+    target.write_text(existing + ("\n" if existing else "") + ours.read_text())
+    print(f"[gcnative] added game settings {ours.name}", flush=True)
+
+
 def file_safe(title):
     return " ".join(title.replace(":", " -").replace("/", "-").split())
 
 
 def main():
-    ap = argparse.ArgumentParser(description="Build a native Mac app from a GameCube disc image.")
+    ap = argparse.ArgumentParser(description="Build a native Mac app from a GameCube or Wii disc image.")
     ap.add_argument("iso", type=Path)
     ap.add_argument("--out", type=Path, help="folder for the app (default: the ISO's folder)")
     ap.add_argument("--title", help="the game's name (default: the disc banner's)")
@@ -254,7 +352,7 @@ def main():
         fail(f"no disc image at {iso}")
     if not (TEMPLATE / "Makefile").exists():
         fail(f"ModernGekko-Template not found at {TEMPLATE} (set GCN_TEMPLATE or run gcnative-build.sh)")
-    game_id, header_name = read_disc_header(iso)
+    game_id, header_name, is_wii = read_disc_header(iso)
     out_dir = (args.out.expanduser().resolve() if args.out else iso.parent)
     print(f"[gcnative] {iso.name}: {game_id} ({header_name})", flush=True)
 
@@ -285,8 +383,12 @@ def main():
     for name in ("launcher.json", "GCPadNew.ini"):
         shutil.copy2(LAUNCHER_SRC / name, res / name)
     shutil.copytree(RUNNER.parent / "Sys", res / "Sys")   # Dolphin looks in <bundle>/Contents/Resources/Sys
+    add_game_settings(game_id, res / "Sys" / "GameSettings")
     run("cp", "-cR", str(extracted), str(res / "game"))   # APFS clone
-    make_icon(bnr, res / "AppIcon.icns")
+    banner = None
+    if bnr.exists():
+        banner = wii_icon_pixels(bnr) if is_wii else banner_pixels(bnr)
+    make_icon(banner, res / "AppIcon.icns")
 
     with open(staging / "Contents" / "Info.plist", "wb") as f:
         plistlib.dump({

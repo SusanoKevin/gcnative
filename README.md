@@ -1,6 +1,6 @@
 # gcnative
 
-Turn a GameCube disc image you own into a native Mac app.
+Turn a GameCube or Wii disc image you own into a native Mac app.
 
 gcnative statically recompiles the game's code to native Apple Silicon code with
 [DolRecomp](https://github.com/ExpansionPak/DolRecomp), runs it on the
@@ -26,7 +26,7 @@ settings window.
 git clone https://github.com/SusanoKevin/gcnative.git
 cd gcnative
 ./gcnative-build.sh "/path/to/Game.iso"          # one disc
-./gcnative-build.sh /path/to/folder               # every .iso / .gcm in a folder
+./gcnative-build.sh /path/to/folder               # every .iso / .gcm / .wbfs in a folder
 ```
 
 The first run clones [ModernGekko-Template](https://github.com/ExpansionPak/ModernGekko-Template)
@@ -34,7 +34,7 @@ into `gcnative/ModernGekko-Template` and builds the runtime (15 to 30 minutes). 
 takes a few minutes; rebuilding a game is cached.
 
 Each app is written next to its disc image and named from the disc's banner. Its icon is the banner
-too. To build somewhere else or rename it, call the packer directly:
+too (for Wii discs, the Wii menu icon). To build somewhere else or rename it, call the packer directly:
 
 ```
 python3 -I make_app.py "/path/to/Game.iso" --out ~/Applications --title "My Title"
@@ -98,6 +98,12 @@ the connected gamepads under the names the game will see.
 The settings window is generated from `launcher/launcher.json`: add a row there to expose another
 Dolphin `GFX.ini` setting without touching the Swift code.
 
+### Game settings
+
+`gamesettings/<game ID>.ini` holds Dolphin game settings for a specific game, bundled into the app's
+`Sys/GameSettings`. Radiant Dawn (`RFEE01.ini`) uses it to skip its idle loop (without that it runs at
+about 30% speed) and to turn off the emulated Wii Remote so it plays with the GameCube controller.
+
 ### Patches
 
 `gcnative-build.sh` applies a few small patches to ModernGekko and its bundled Dolphin:
@@ -119,8 +125,10 @@ Dolphin `GFX.ini` setting without touching the Swift code.
 
 ## Limitations
 
-- GameCube only. Wii discs are refused.
-- Uncompressed `.iso` / `.gcm` only. Convert RVZ, CISO or NKit images to ISO first (for example with
+- Wii games get the same GameCube controller mapping and no Wii Remote, so only Wii games that accept
+  a GameCube controller play properly; Radiant Dawn is the one tested. A Wii game may also need its own
+  idle-loop setting in `gamesettings` to run at full speed.
+- Uncompressed `.iso` / `.gcm` / `.wbfs` only. Convert RVZ, CISO or NKit images first (for example with
   Dolphin's "Convert File").
 - Whether a game works depends on DolRecomp and ModernGekko. Most of a game's code is recompiled
   ahead of time, but some games may still crash or misrender.
