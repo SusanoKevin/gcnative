@@ -1,0 +1,17 @@
+--- a/Source/Core/DolphinNoGUI/PlatformMacos.mm
++++ b/Source/Core/DolphinNoGUI/PlatformMacos.mm
+@@ -92,6 +92,14 @@
+ - (BOOL)applicationShouldTerminateAfterLastWindowClosed:(NSApplication*)sender
+ {
+   return YES;
++}
++
++// Dock > Quit, logout and other system quit requests would otherwise call exit() while the
++// emulator's threads are running, which aborts. Stop the main loop and shut down normally.
++- (NSApplicationTerminateReply)applicationShouldTerminate:(NSApplication*)sender
++{
++  _platform->Stop();
++  return NSTerminateCancel;
+ }
+ 
+ - (id)initWithPlatform:(Platform*)platform

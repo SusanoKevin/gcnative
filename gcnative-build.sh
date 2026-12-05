@@ -5,7 +5,7 @@
 #
 # A folder argument builds every .iso/.gcm directly inside it. Each app is written next to its ISO.
 # Checks the Xcode command line tools and the Homebrew build tools, clones ModernGekko-Template if it
-# is missing (GCN_TEMPLATE overrides its location), applies gcnative's patches to its Dolphin, builds
+# is missing (GCN_TEMPLATE overrides its location), applies gcnative's patches to ModernGekko and its Dolphin, builds
 # its tools, then runs make_app.py per disc. Output is also saved to gcnative/logs/<time>/<ISO name>.log.
 set -euo pipefail
 
@@ -42,11 +42,16 @@ if [[ ! -f "$TEMPLATE/Makefile" ]]; then
   git clone --recurse-submodules https://github.com/ExpansionPak/ModernGekko-Template.git "$TEMPLATE"
 fi
 
-for patch in "$GCN"/patches/dolphin-*.patch(N); do
-  if git -C "$DOLPHIN" apply --reverse --check "$patch" 2>/dev/null; then
+for patch in "$GCN"/patches/*.patch(N); do
+  case "${patch:t}" in
+    dolphin-*) target="$DOLPHIN" ;;
+    moderngekko-*) target="$TEMPLATE/lib/ModernGekko" ;;
+    *) continue ;;
+  esac
+  if git -C "$target" apply --reverse --check "$patch" 2>/dev/null; then
     continue   # already applied
   fi
-  git -C "$DOLPHIN" apply "$patch"
+  git -C "$target" apply "$patch"
   print "[gcnative] applied ${patch:t}"
 done
 

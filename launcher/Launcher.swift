@@ -132,7 +132,12 @@ enum Controllers {
     static func connected() -> [String] {
         guard SDL_Init(SDL_INIT_GAMEPAD) else { return [] }
         defer { SDL_QuitSubSystem(SDL_INIT_GAMEPAD) }
-        SDL_UpdateGamepads()
+        // Pads handled by Apple's GameController framework show up only after the run loop has turned.
+        let deadline = Date(timeIntervalSinceNow: 1.5)
+        repeat {
+            RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.05))
+            SDL_UpdateGamepads()
+        } while !SDL_HasGamepad() && Date() < deadline
         var count: Int32 = 0
         guard let ids = SDL_GetGamepads(&count) else { return [] }
         defer { SDL_free(ids) }
@@ -191,6 +196,8 @@ enum GameRunner {
         do {
             try fm.createDirectory(at: config, withIntermediateDirectories: true)
             try fm.createDirectory(at: Paths.logDir, withIntermediateDirectories: true)
+            // The runner never creates Cache, and without it no shader cache is saved between launches.
+            try fm.createDirectory(at: Paths.userDir.appendingPathComponent("Cache"), withIntermediateDirectories: true)
             let pad = config.appendingPathComponent("GCPadNew.ini")
             switch model.values["controller"] {
             case "custom":

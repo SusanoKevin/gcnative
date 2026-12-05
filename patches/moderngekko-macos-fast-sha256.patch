@@ -1,0 +1,40 @@
+diff --git a/include/moderngekko/sha256.hpp b/include/moderngekko/sha256.hpp
+index ae45adb..dc231bf 100644
+--- a/include/moderngekko/sha256.hpp
++++ b/include/moderngekko/sha256.hpp
+@@ -12,6 +12,10 @@
+ #include <string_view>
+ #include <vector>
+ 
++#ifdef __APPLE__
++#include <CommonCrypto/CommonDigest.h>
++#endif
++
+ namespace moderngekko
+ {
+ namespace detail
+@@ -38,6 +42,16 @@ inline std::uint32_t ReadBE32(const std::uint8_t* p)
+ 
+ inline std::string Sha256(std::vector<std::uint8_t> data)
+ {
++#ifdef __APPLE__
++  // Hardware accelerated. The runner hashes the whole extracted disc at every launch.
++  std::array<std::uint8_t, CC_SHA256_DIGEST_LENGTH> digest{};
++  CC_SHA256(data.data(), static_cast<CC_LONG>(data.size()), digest.data());
++  std::ostringstream out;
++  out << std::hex << std::setfill('0');
++  for (const auto byte : digest)
++    out << std::setw(2) << static_cast<unsigned>(byte);
++  return out.str();
++#else
+   const std::uint64_t bit_size = static_cast<std::uint64_t>(data.size()) * 8;
+   data.push_back(0x80);
+   while ((data.size() % 64) != 56)
+@@ -76,6 +90,7 @@ inline std::string Sha256(std::vector<std::uint8_t> data)
+   for (const auto word : h)
+     out << std::setw(8) << word;
+   return out.str();
++#endif
+ }
+ 
+ inline std::string Sha256(std::string_view data)

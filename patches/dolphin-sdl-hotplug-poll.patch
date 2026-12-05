@@ -1,0 +1,26 @@
+diff --git a/Source/Core/InputCommon/ControllerInterface/SDL/SDL.cpp b/Source/Core/InputCommon/ControllerInterface/SDL/SDL.cpp
+index 5aeb9e07db..3fd64aef37 100644
+--- a/Source/Core/InputCommon/ControllerInterface/SDL/SDL.cpp
++++ b/Source/Core/InputCommon/ControllerInterface/SDL/SDL.cpp
+@@ -226,11 +226,18 @@ InputBackend::InputBackend(ControllerInterface* controller_interface)
+       }
+     }
+ 
++    // SDL_WaitEvent re-polls open joysticks in a tight loop under SDL's joystick lock. On macOS,
++    // where polling a GameController pad is slow, that starves the emulation thread's input reads
++    // and wrecks the frame rate, so poll for events at a fixed interval instead.
+     SDL_Event e;
+-    while (SDL_WaitEvent(&e))
++    while (true)
+     {
+-      if (!HandleEventAndContinue(e))
+-        return;
++      while (SDL_PollEvent(&e))
++      {
++        if (!HandleEventAndContinue(e))
++          return;
++      }
++      std::this_thread::sleep_for(std::chrono::milliseconds(10));
+     }
+   });
+ 

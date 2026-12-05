@@ -100,12 +100,18 @@ Dolphin `GFX.ini` setting without touching the Swift code.
 
 ### Patches
 
-`gcnative-build.sh` applies two small patches to ModernGekko's bundled Dolphin:
+`gcnative-build.sh` applies a few small patches to ModernGekko and its bundled Dolphin:
 
 - `dolphin-macos-key-beep.patch`: stops macOS playing its "invalid key" sound on every key press
   while the game reads the keyboard.
 - `dolphin-macos-app-sys-dir.patch`: lets a runner inside an `.app` find Dolphin's `Sys` folder in
   `Contents/Resources/Sys` (without it the GameCube system fonts are missing).
+- `dolphin-macos-quit-crash.patch`: makes Dock > Quit and logout shut the emulator down instead of
+  crashing it.
+- `dolphin-sdl-hotplug-poll.patch`: polls controllers every 10 ms; SDL's tight loop collapsed the
+  frame rate with a gamepad connected.
+- `moderngekko-macos-fast-sha256.patch`: hashes the disc files with CommonCrypto, which cuts most of
+  the startup wait.
 
 ## Limitations
 
