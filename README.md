@@ -112,6 +112,8 @@ Dolphin `GFX.ini` setting without touching the Swift code.
   frame rate with a gamepad connected.
 - `dolphin-macos-retina.patch`: draws at the screen's full Retina resolution instead of stretching
   a half-resolution picture.
+- `dolphin-shader-progress.patch`: while shaders are built at startup, shows how many are done and
+  how many are left, from half a second in.
 - `moderngekko-macos-fast-sha256.patch`: hashes the disc files with CommonCrypto, which cuts most of
   the startup wait.
 

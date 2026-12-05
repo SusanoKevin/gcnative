@@ -1,0 +1,44 @@
+diff --git a/Source/Core/VideoCommon/AsyncShaderCompiler.cpp b/Source/Core/VideoCommon/AsyncShaderCompiler.cpp
+index 83eaa2e23e..3120b583e2 100644
+--- a/Source/Core/VideoCommon/AsyncShaderCompiler.cpp
++++ b/Source/Core/VideoCommon/AsyncShaderCompiler.cpp
+@@ -87,11 +87,11 @@ bool AsyncShaderCompiler::WaitUntilCompletion(
+   if (!HasPendingWork())
+     return true;
+ 
+-  // Wait a second before opening a progress dialog.
++  // Wait half a second before opening a progress dialog.
+   // This way, if the operation completes quickly, we don't annoy the user.
+   constexpr u32 CHECK_INTERVAL_MS = 1000 / 30;
+   constexpr auto CHECK_INTERVAL = std::chrono::milliseconds(CHECK_INTERVAL_MS);
+-  for (u32 i = 0; i < (1000 / CHECK_INTERVAL_MS); i++)
++  for (u32 i = 0; i < (500 / CHECK_INTERVAL_MS); i++)
+   {
+     std::this_thread::sleep_for(std::chrono::milliseconds(CHECK_INTERVAL));
+     if (!HasPendingWork())
+diff --git a/Source/Core/VideoCommon/ShaderCache.cpp b/Source/Core/VideoCommon/ShaderCache.cpp
+index 565e4f42f8..ed88b0d6a8 100644
+--- a/Source/Core/VideoCommon/ShaderCache.cpp
++++ b/Source/Core/VideoCommon/ShaderCache.cpp
+@@ -175,7 +175,7 @@ void ShaderCache::WaitForAsyncCompiler()
+     const float center_y = ImGui::GetIO().DisplaySize.y * 0.5f;
+     const float scale = ImGui::GetIO().DisplayFramebufferScale.x;
+ 
+-    ImGui::SetNextWindowSize(ImVec2(400.0f * scale, 50.0f * scale), ImGuiCond_Always);
++    ImGui::SetNextWindowSize(ImVec2(400.0f * scale, 80.0f * scale), ImGuiCond_Always);
+     ImGui::SetNextWindowPos(ImVec2(center_x, center_y), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+     if (ImGui::Begin(Common::GetStringT("Compiling Shaders").c_str(), nullptr,
+                      ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoInputs |
+@@ -183,7 +183,11 @@ void ShaderCache::WaitForAsyncCompiler()
+                          ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoNav |
+                          ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoFocusOnAppearing))
+     {
+-      ImGui::Text("Compiling shaders: %zu/%zu", completed, total);
++      // The compiler's total is one higher than the number of items it has to build.
++      const size_t count = total > 0 ? total - 1 : 0;
++      const size_t left = std::min(total - completed, count);
++      ImGui::Text("Preparing shaders");
++      ImGui::Text("%zu of %zu built, %zu left", count - left, count, left);
+       ImGui::ProgressBar(static_cast<float>(completed) /
+                              static_cast<float>(std::max(total, static_cast<size_t>(1))),
+                          ImVec2(-1.0f, 0.0f), "");
