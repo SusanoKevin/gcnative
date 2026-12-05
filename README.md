@@ -110,6 +110,8 @@ Dolphin `GFX.ini` setting without touching the Swift code.
   crashing it.
 - `dolphin-sdl-hotplug-poll.patch`: polls controllers every 10 ms; SDL's tight loop collapsed the
   frame rate with a gamepad connected.
+- `dolphin-macos-retina.patch`: draws at the screen's full Retina resolution instead of stretching
+  a half-resolution picture.
 - `moderngekko-macos-fast-sha256.patch`: hashes the disc files with CommonCrypto, which cuts most of
   the startup wait.
 

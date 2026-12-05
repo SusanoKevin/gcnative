@@ -1,0 +1,15 @@
+diff --git a/Source/Core/VideoBackends/Metal/MTLMain.mm b/Source/Core/VideoBackends/Metal/MTLMain.mm
+index ff8480edda..ca7d678a52 100644
+--- a/Source/Core/VideoBackends/Metal/MTLMain.mm
++++ b/Source/Core/VideoBackends/Metal/MTLMain.mm
+@@ -178,6 +178,10 @@ void Metal::VideoBackend::PrepareWindow(WindowSystemInfo& wsi)
+     CGColorSpaceRelease(colorspace);
+   }
+ 
++  // AppKit does not set the scale of a layer we assign ourselves, so without this the game is drawn
++  // at half the pixels of a Retina screen and stretched.
++  [layer setContentsScale:[[view window] backingScaleFactor]];
++
+   [view setWantsLayer:YES];
+   [view setLayer:layer];
+ 
