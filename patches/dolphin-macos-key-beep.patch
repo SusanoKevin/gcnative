@@ -1,0 +1,19 @@
+diff --git a/Source/Core/DolphinNoGUI/PlatformMacos.mm b/Source/Core/DolphinNoGUI/PlatformMacos.mm
+index e942282abf..1328620560 100644
+--- a/Source/Core/DolphinNoGUI/PlatformMacos.mm
++++ b/Source/Core/DolphinNoGUI/PlatformMacos.mm
+@@ -311,7 +311,13 @@ void PlatformMacOS::ProcessEvents()
+                                            inMode:NSDefaultRunLoopMode
+                                           dequeue:YES];
+ 
+-    [NSApp sendEvent:event];
++    // Game input polls the keyboard directly, so plain key events have no responder and
++    // make macOS play its "invalid key" sound. Keep Command shortcuts for the menu.
++    const bool is_plain_key_event =
++        event && ([event type] == NSEventTypeKeyDown || [event type] == NSEventTypeKeyUp) &&
++        !([event modifierFlags] & NSEventModifierFlagCommand);
++    if (!is_plain_key_event)
++      [NSApp sendEvent:event];
+ 
+     // Need to update if m_window becomes fullscreen
+     m_window_fullscreen = [m_window styleMask] & NSWindowStyleMaskFullScreen;

@@ -1,0 +1,17 @@
+diff --git a/Source/Core/Common/FileUtil.cpp b/Source/Core/Common/FileUtil.cpp
+index 6d2853b42f..f9978242db 100644
+--- a/Source/Core/Common/FileUtil.cpp
++++ b/Source/Core/Common/FileUtil.cpp
+@@ -773,7 +773,11 @@ static std::string CreateSysDirectoryPath()
+ #endif
+ 
+ #if defined(__APPLE__)
+-  const std::string sys_directory = GetBundleDirectory() + DIR_SEP SYSDATA_DIR DIR_SEP;
++  // With LINUX_LOCAL_DEV (ModernGekko) this is <bundle>/Sys, which suits a runner in a plain build
++  // folder; a runner inside an .app keeps its data in the usual Contents/Resources/Sys.
++  std::string sys_directory = GetBundleDirectory() + DIR_SEP SYSDATA_DIR DIR_SEP;
++  if (!IsDirectory(sys_directory))
++    sys_directory = GetBundleDirectory() + DIR_SEP "Contents/Resources/Sys" DIR_SEP;
+ #elif defined(_WIN32) || defined(LINUX_LOCAL_DEV)
+   const std::string sys_directory = GetExeDirectory() + DIR_SEP SYSDATA_DIR DIR_SEP;
+ #elif defined ANDROID

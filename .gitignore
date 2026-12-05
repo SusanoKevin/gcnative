@@ -1,0 +1,12 @@
+# The template is cloned (or linked) here by gcnative-build.sh
+/ModernGekko-Template
+# Build logs (they contain local paths)
+/logs/
+# Game data and built apps never belong in the repo
+*.iso
+*.gcm
+*.rvz
+*.ciso
+*.app
+.DS_Store
+__pycache__/
