@@ -5,6 +5,7 @@
 # Game data and built apps never belong in the repo
 *.iso
 *.gcm
+*.wbfs
 *.rvz
 *.ciso
 *.app

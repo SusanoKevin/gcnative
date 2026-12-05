@@ -408,6 +408,7 @@ def main():
             "GCNRunner": runner_name,
             "GCNModule": module_name,
             "GCNModuleBuild": module.parent.name,
+            "GCNPlatform": "Wii" if is_wii else "GameCube",
         }, f)
 
     for item in [*(staging / "Contents" / "Frameworks").glob("*.dylib"), res / module_name, runner, staging]:

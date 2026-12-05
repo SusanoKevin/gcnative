@@ -29,6 +29,10 @@ cd gcnative
 ./gcnative-build.sh /path/to/folder               # every .iso / .gcm / .wbfs in a folder
 ```
 
+Or use the window: build `gcnative.app` once with `./gui/make_gui.sh`, open it, drop disc images
+or folders on it (or on its Dock icon) and press **Build**. It runs the same script, shows its output,
+and offers to open each app it builds.
+
 The first run clones [ModernGekko-Template](https://github.com/ExpansionPak/ModernGekko-Template)
 into `gcnative/ModernGekko-Template` and builds the runtime (15 to 30 minutes). Each new game then
 takes a few minutes; rebuilding a game is cached.

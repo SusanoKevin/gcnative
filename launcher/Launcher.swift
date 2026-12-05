@@ -49,6 +49,8 @@ enum Game {
     static let title = info("GCNTitle")
     static let runnerName = info("GCNRunner")
     static let moduleName = info("GCNModule")
+    /// "GameCube" or "Wii"; apps built before GCNPlatform existed are GameCube.
+    static let platform = info("GCNPlatform").isEmpty ? "GameCube" : info("GCNPlatform")
     static var isComplete: Bool { ![id, title, runnerName, moduleName].contains("") }
 }
 
@@ -345,7 +347,7 @@ struct LauncherView: View {
         VStack(spacing: 6) {
             Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 72, height: 72)
             Text(Game.title).font(.title2.weight(.semibold)).multilineTextAlignment(.center)
-            Text("GameCube · native recompilation").font(.callout).foregroundStyle(.secondary)
+            Text("\(Game.platform) · native recompilation").font(.callout).foregroundStyle(.secondary)
             Button(action: play) {
                 Label("Play", systemImage: "play.fill")
                     .font(.system(.title3, design: .rounded).weight(.semibold)).padding(.horizontal, 30)
